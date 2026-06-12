@@ -1,0 +1,89 @@
+# ======================
+# Python / Backend
+# ======================
+
+# Virtual environment
+.venv/
+venv/
+env/
+ENV/
+
+# Byte-compiled / cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+
+# Distribution / packaging
+.eggs/
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Unit test / coverage
+.pytest_cache/
+htmlcov/
+.coverage
+coverage.xml
+*.cover
+
+# MyPy
+.mypy_cache/
+.dmypy.json
+
+# ======================
+# Node.js / Frontend
+# ======================
+
+node_modules/
+dist/
+.next/
+out/
+.nuxt/
+.cache/
+*.tsbuildinfo
+
+# npm / yarn / pnpm
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pnpm-store/
+
+# ======================
+# Environment & Secrets
+# ======================
+
+.env
+.env.*
+!.env.example
+
+# ======================
+# Uploads / User Data
+# ======================
+
+backend/uploads/*.pdf
+backend/uploads/*.docx
+backend/uploads/*.txt
+backend/uploads/documents.json
+
+# ======================
+# IDEs & Editors
+# ======================
+
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# ======================
+# OS
+# ======================
+
+.DS_Store
+Thumbs.db
+desktop.ini

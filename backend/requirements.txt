@@ -1,0 +1,32 @@
+# Core Framework
+fastapi==0.115.5
+uvicorn[standard]==0.32.1
+python-multipart==0.0.12
+pydantic==2.10.3
+pydantic-settings==2.6.1
+
+# Document Processing
+unstructured[pdf,docx]==0.16.10
+pikepdf==9.4.2
+pdfminer.six==20231228
+python-docx==1.1.2
+pillow==11.0.0
+pytesseract==0.3.13
+python-magic-bin==0.4.14   # Windows: provides libmagic.dll required by python-magic
+
+# AI / LLM
+google-generativeai==0.8.3
+langchain==0.3.13
+langchain-google-genai==2.0.7
+langchain-community==0.3.13
+
+# Vector DB
+pinecone==5.4.2
+
+# Utilities
+python-dotenv==1.0.1
+structlog==24.4.0
+tenacity==9.0.0
+httpx==0.28.0
+aiofiles==24.1.0
+numpy==1.26.4
