@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     llm_temperature: float = 0.1
     llm_max_tokens: int = 8192
 
+    # ── Cohere ───────────────────────────────────────────────
+    cohere_api_key: str = ""
+
     # ── Pinecone ─────────────────────────────────────────────
     pinecone_api_key: str = ""
     pinecone_index_name: str = "rag-project"
@@ -51,6 +54,13 @@ class Settings(BaseSettings):
     retrieval_top_k: int = 10
     retrieval_fetch_k: int = 30
     retrieval_lambda: float = 0.5
+
+    # ── Multi-Query + Hybrid Pipeline ────────────────────────
+    multiquery_count: int = 3           # sub-queries generated per user question
+    retrieval_vector_top_k: int = 10    # vector search results per sub-query
+    retrieval_keyword_top_k: int = 10   # keyword (BM25) search results per sub-query
+    rrf_k: int = 60                     # RRF smoothing constant (standard = 60)
+    rerank_top_n: int = 5              # final docs returned after Cohere rerank
 
     # ── Chunking ─────────────────────────────────────────────
     chunk_max_characters: int = 4000

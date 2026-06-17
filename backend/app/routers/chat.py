@@ -9,8 +9,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 from app.models.schemas import ChatRequest, ChatResponse, SourceChunk
 from app.services.chat_history import add_message, get_history
-from app.rag.embeddings.gemini_embedder import embed_query
-from app.rag.retrieval.pinecone_store import mmr_retrieval
+from app.rag.retrieval.retrieval_pipeline import run_retrieval_pipeline
 from app.rag.retrieval.context_builder import build_context
 from app.rag.prompts.templates import build_rag_prompt
 from app.utils.logger import get_logger
@@ -64,14 +63,10 @@ async def _stream_answer(question: str, session_id: str, namespace: str | None):
         return f"data: {payload}\n\n"
 
     try:
-        # 1. Embed query
-        logger.info("query_embedding", session_id=session_id)
-        query_embedding = await embed_query(question)
-
-        # 2. MMR Retrieval
-        logger.info("retrieval_start", session_id=session_id)
-        docs = await mmr_retrieval(
-            query_embedding=query_embedding,
+        # 1+2. Multi-query hybrid retrieval (embed → generate sub-queries → hybrid search → RRF → rerank)
+        logger.info("retrieval_pipeline_start", session_id=session_id)
+        docs = await run_retrieval_pipeline(
+            question=question,
             namespace=namespace,
         )
 
@@ -136,8 +131,10 @@ async def chat_sync(request: ChatRequest):
     session_id = request.session_id or str(uuid.uuid4())
 
     try:
-        query_embedding = await embed_query(request.question)
-        docs = await mmr_retrieval(query_embedding=query_embedding, namespace=request.namespace)
+        docs = await run_retrieval_pipeline(
+            question=request.question,
+            namespace=request.namespace,
+        )
 
         if not docs:
             return ChatResponse(

@@ -22,6 +22,10 @@ langchain-community==0.3.13
 
 # Vector DB
 pinecone==5.4.2
+pinecone-text>=0.11.0   # BM25 sparse encoder for hybrid search
+
+# Reranking
+cohere>=7.0.0           # Cohere rerank-english-v3.0
 
 # Utilities
 python-dotenv==1.0.1

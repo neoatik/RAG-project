@@ -215,25 +215,42 @@ POST /api/upload
 
 ```
 POST /api/chat { "question": "..." }
-  1. embed_query(question)             → Gemini, task_type="retrieval_query"
-  2. mmr_retrieval(embedding)          → Pinecone: fetch_k=30 candidates
-                                         Pure-Python MMR re-ranks → top_k=10 diverse results
-                                         lambda_mult=0.5 (balance relevance vs diversity)
-  3. build_context(docs)              → Deduplicates by chunk_id, builds context string with [Source N] headers
-  4. get_history(session_id)          → Last 6 messages for conversational context
-  5. build_rag_prompt(q, ctx, hist)   → System prompt: answer ONLY from context, cite [Source N], no hallucination
-  6. Gemini LLM (stream=True)         → Token-by-token SSE: {"type":"token","data":"..."}
-  7. SSE sources event                → {"type":"sources","data":[{chunk_id, source_file, page_number, ...}]}
-  8. SSE done event                   → {"type":"done","data":{"session_id":"..."}}
-  9. Save to chat history
+  1. generate_queries(question)         → Gemini LLM generates 3 diverse sub-queries
+  2. For each sub-query (all 3 run concurrently via asyncio.gather):
+       a. keyword_search(sub_query)     → BM25 sparse vector search in Pinecone
+       b. vector_search(sub_query_emb) → Dense Gemini embedding search in Pinecone
+       c. RRF(keyword_results,          → Per-query Reciprocal Rank Fusion
+              vector_results)             fuses keyword + vector into one ranked list
+  3. cross_query_RRF(chunks_1,         → Cross-query RRF fuses the 3 per-query lists
+                     chunks_2,            into a single deduplicated ranked list
+                     chunks_3)
+  4. cohere_rerank(question, chunks)   → Cohere rerank-english-v3.0 re-ranks against
+                                         the ORIGINAL question, returns top 5 chunks
+  5. build_context(docs)              → Deduplicates by chunk_id, builds context string
+  6. get_history(session_id)          → Last 6 messages for conversational context
+  7. build_rag_prompt(q, ctx, hist)   → System prompt: answer ONLY from context,
+                                        cite [Source N], no hallucination
+  8. Gemini LLM (stream=True)         → Token-by-token SSE: {"type":"token","data":"..."}
+  9. SSE sources event                → {"type":"sources","data":[{chunk_id, ...}]}
+  10. SSE done event                  → {"type":"done","data":{"session_id":"..."}}
+  11. Save to chat history
 ```
+
+### Retrieval Pipeline Files
+| File | Role |
+|------|------|
+| `retrieval/multi_query.py` | Gemini LLM → 3 sub-queries |
+| `retrieval/bm25_encoder.py` | BM25 sparse encoder (pinecone-text, MS MARCO) |
+| `retrieval/pinecone_store.py` | `vector_search()`, `keyword_search()`, `upsert_documents()` (sparse+dense) |
+| `retrieval/rrf.py` | Reciprocal Rank Fusion (used at per-query and cross-query levels) |
+| `retrieval/reranker.py` | Cohere `rerank-english-v3.0` reranker |
+| `retrieval/retrieval_pipeline.py` | Orchestrator — wires all steps together |
 
 ---
 
 ## Environment Variables (a:\RAG project\.env)
 
 ```env
-
 PINECONE_INDEX_NAME=rag-project
 PINECONE_NAMESPACE=default
 EMBEDDING_MODEL=models/gemini-embedding-001
@@ -245,9 +262,22 @@ LLM_MAX_TOKENS=8192
 CHUNK_MAX_CHARACTERS=4000
 CHUNK_OVERLAP=200
 NEW_AFTER_N_CHARS=3800
+
+# Legacy retrieval (used by mmr_retrieval fallback only)
 RETRIEVAL_TOP_K=10
 RETRIEVAL_FETCH_K=30
 RETRIEVAL_LAMBDA=0.5
+
+# Cohere reranker
+COHERE_API_KEY=<your_key>
+
+# Multi-query hybrid pipeline
+MULTIQUERY_COUNT=3            # sub-queries generated per question
+RETRIEVAL_VECTOR_TOP_K=10     # vector results per sub-query
+RETRIEVAL_KEYWORD_TOP_K=10    # keyword (BM25) results per sub-query
+RRF_K=60                      # RRF smoothing constant
+RERANK_TOP_N=5                # docs returned after Cohere rerank
+
 UPLOAD_DIR=uploads
 MAX_FILE_SIZE_MB=50
 ALLOWED_EXTENSIONS=pdf,docx
@@ -259,9 +289,9 @@ LOG_LEVEL=INFO
 
 ## Pinecone Configuration
 
-- **Index name:** `rag-project`
+- **Index name:** `rag-hybrid`
 - **Dimension:** 768 (matches `models/gemini-embedding-001`)
-- **Metric:** cosine
+- **Metric:** dotproduct ← required for sparse-dense hybrid search
 - **Namespace:** `default`
 - **Status:** Already created and ready to use
 
@@ -286,6 +316,15 @@ LOG_LEVEL=INFO
   `backend/.env` which doesn't exist. The `.env` lives at the project root.
 - **Fix:** `config.py` now uses `Path(__file__).parent` to resolve the `.env` absolute path,
   searching both `backend/.env` → `project-root/.env`
+
+### Bug 4 — `TypeError: 'NoneType' object is not callable` in chat pipeline
+- **File:** `backend/app/rag/retrieval/pinecone_store.py`
+- **Cause:** Pinecone SDK v5 (`pinecone==5.4.2`) returns `ScoredVector` model objects from
+  `index.query()`, NOT plain Python dicts. Downstream code in `rrf.py` called `dict(match)` on
+  these objects (line 52), which triggers `TypeError: 'NoneType' object is not callable` because
+  the Pinecone model objects don't implement the mapping protocol for the built-in `dict()` constructor.
+- **Fix:** In both `vector_search()` and `keyword_search()`, convert matches to plain dicts immediately
+  after the query: `matches = [m.to_dict() if hasattr(m, "to_dict") else m for m in raw_matches]`
 
 ---
 
