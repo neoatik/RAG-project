@@ -1,4 +1,4 @@
-# DocuMind — Production-Grade Multimodal RAG System
+# DocuMind — Multimodal RAG System
 
 A NotebookLM-inspired AI document assistant built with **FastAPI**, **React**, **Gemini**, and **Pinecone**.
 
